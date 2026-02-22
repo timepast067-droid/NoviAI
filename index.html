@@ -1,0 +1,1038 @@
+`html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>NoviAI — Universal AI Chat Interface</title>
+
+  <!-- Tailwind CSS via CDN (no build tools) -->
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+
+  <!-- Basic styles and safe-area handling -->
+  <style>
+    :root {
+      --bg: #f7f7f8;
+      --panel: #ffffff;
+      --muted: #6b7280;
+      --accent: #4f46e5;
+      --ai: #eef2ff;
+      --user: #e6fffa;
+      --border: #e5e7eb;
+      --text: #111827;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1020;
+      --panel: #0f1724;
+      --muted: #9ca3af;
+      --accent: #7c3aed;
+      --ai: #071033;
+      --user: #05201a;
+      --border: #1f2937;
+      --text: #e6eef8;
+    }
+
+    html,body,#app {
+      height: 100%;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    / Loader /
+    #loading {
+      position: fixed;
+      inset: 0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:var(--bg);
+      z-index:60;
+      font-weight:600;
+      color:var(--muted);
+    }
+
+    / Sidebar slide on mobile /
+    .sidebar-mobile {
+      transform: translateX(-100%);
+      transition: transform .25s ease;
+    }
+    .sidebar-mobile.open {
+      transform: translateX(0);
+    }
+
+    / Chat bubbles /
+    .bubble-ai {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));
+      border:1px solid var(--border);
+      background-color: var(--panel);
+    }
+    .bubble-user {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));
+      border:1px solid var(--border);
+      background-color: var(--panel);
+    }
+
+    / Input safe area /
+    .input-safe {
+      padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+    }
+
+    / Markdown code block styling /
+    pre {
+      background: rgba(0,0,0,0.04);
+      padding: 12px;
+      border-radius: 8px;
+      overflow:auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace;
+      font-size: 13px;
+      border:1px solid var(--border);
+    }
+    [data-theme="dark"] pre {
+      background: rgba(255,255,255,0.03);
+    }
+
+    / Ensure full height layout without h-screen overflow-hidden combos /
+    .app-grid {
+      display:flex;
+      min-height:100vh;
+      flex-direction:column;
+    }
+    .main-row {
+      display:flex;
+      flex:1 1 auto;
+      min-height:0;
+    }
+    .sidebar {
+      width:280px;
+      min-width:220px;
+      border-right:1px solid var(--border);
+      background:var(--panel);
+    }
+    .content {
+      flex:1 1 auto;
+      display:flex;
+      flex-direction:column;
+      min-height:0;
+    }
+
+    / Floating input /
+    .input-bar {
+      border-top:1px solid var(--border);
+      background:var(--panel);
+      backdrop-filter: blur(6px);
+    }
+
+    / small screens /
+    @media (max-width: 768px) {
+      .sidebar { display:none; }
+      .sidebar.mobile-visible { display:block; position:fixed; z-index:50; top:0; left:0; bottom:0; width:80%; max-width:320px; box-shadow: 8px 0 30px rgba(2,6,23,0.2); }
+      .content { padding-left:0; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Fallback loader to avoid blank page on GitHub Pages -->
+  <div id="loading">Loading NoviAI…</div>
+
+  <div id="app" class="app-grid" data-theme="light" aria-hidden="false">
+    <!-- Top bar -->
+    <header class="flex items-center justify-between px-4 py-3 border-b" style="border-color:var(--border);background:var(--panel);">
+      <div class="flex items-center space-x-3">
+        <button id="mobile-menu-btn" class="md:hidden p-2 rounded hover:bg-gray-100" aria-label="Open sidebar">
+          <svg id="hamburger" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="flex items-center space-x-2">
+          <div class="w-9 h-9 rounded-md bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold">N</div>
+          <div>
+            <div class="font-semibold">NoviAI</div>
+            <div class="text-xs text-gray-500">Universal AI Chat</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-3">
+        <button id="new-chat-btn" class="px-3 py-1 rounded bg-indigo-600 text-white text-sm hover:opacity-95">+ New chat</button>
+
+        <button id="settings-btn" class="p-2 rounded hover:bg-gray-100" title="Settings">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3"/></svg>
+        </button>
+
+        <button id="theme-toggle" class="p-2 rounded hover:bg-gray-100" title="Toggle dark mode">
+          <svg id="theme-icon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zM4.22 4.22a1 1 0 011.42 0L6.64 5.22a1 1 0 11-1.42 1.42L4.22 5.64a1 1 0 010-1.42zM2 10a1 1 0 011-1h1a1 1 0 110 2H3a1 1 0 01-1-1zm8 6a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM15.78 4.22a1 1 0 010 1.42l-1 1a1 1 0 11-1.42-1.42l1-1a1 1 0 011.42 0zM17 9a1 1 0 100 2h1a1 1 0 100-2h-1zM15.78 15.78a1 1 0 00-1.42 0l-1 1a1 1 0 101.42 1.42l1-1a1 1 0 000-1.42zM6.64 13.36a1 1 0 10-1.42 1.42l1 1a1 1 0 101.42-1.42l-1-1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="main-row">
+      <!-- Sidebar -->
+      <aside id="sidebar" class="sidebar p-3 hidden md:block" style="background:var(--panel);">
+        <div class="mb-3">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold">Chats</div>
+            <button id="clear-all" class="text-xs text-red-500 hover:underline">Clear</button>
+          </div>
+          <div class="mt-2">
+            <input id="search-chats" type="search" placeholder="Search chats" class="w-full px-2 py-1 rounded border" style="border-color:var(--border)" />
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <button id="create-chat" class="w-full text-left px-3 py-2 rounded hover:bg-gray-50">+ New chat</button>
+        </div>
+
+        <div id="chats-list" class="space-y-2 overflow-auto" style="max-height:calc(100vh - 220px);">
+          <!-- Chat items injected here -->
+        </div>
+
+        <div class="mt-4 text-xs text-gray-500">
+          <div>Model: <span id="sidebar-model" class="font-medium"></span></div>
+        </div>
+      </aside>
+
+      <!-- Mobile sidebar (slides in) -->
+      <aside id="mobile-sidebar" class="sidebar mobile-visible sidebar-mobile p-3 md:hidden" style="background:var(--panel);">
+        <div class="flex items-center justify-between mb-3">
+          <div class="font-semibold">Chats</div>
+          <button id="mobile-close" class="p-2 rounded hover:bg-gray-100">Close</button>
+        </div>
+        <div class="mb-3">
+          <button id="mobile-new-chat" class="w-full text-left px-3 py-2 rounded hover:bg-gray-50">+ New chat</button>
+        </div>
+        <div id="mobile-chats-list" class="space-y-2 overflow-auto" style="max-height:calc(100vh - 220px);"></div>
+      </aside>
+
+      <!-- Main content -->
+      <main class="content">
+        <div id="messages" class="flex-1 overflow-auto p-4 space-y-4" style="background:transparent; min-height:0;">
+          <!-- Messages injected here -->
+          <div id="empty-state" class="mx-auto mt-12 text-center text-gray-500">
+            <div class="text-lg font-semibold">Welcome to NoviAI</div>
+            <div class="mt-2">Start a new chat or select one from the sidebar.</div>
+          </div>
+        </div>
+
+        <!-- Input bar (sticky/floating) -->
+        <div class="input-bar input-safe sticky bottom-0 z-40 px-3 py-3" style="background:var(--panel);">
+          <form id="input-form" class="flex items-end gap-2">
+            <textarea id="prompt" rows="1" placeholder="Ask NoviAI anything..." class="flex-1 resize-none px-3 py-2 rounded border" style="border-color:var(--border); min-height:44px;"></textarea>
+            <button id="send-btn" type="submit" class="ml-1 px-4 py-2 rounded bg-indigo-600 text-white">Send</button>
+          </form>
+          <div class="flex items-center justify-between mt-2 text-xs text-gray-500">
+            <div class="flex items-center space-x-2">
+              <label class="flex items-center space-x-2">
+                <input id="stream-toggle" type="checkbox" checked />
+                <span>Streaming</span>
+              </label>
+            </div>
+            <div class="text-right">
+              <span id="token-count">0 tokens</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 hidden items-center justify-center z-50">
+    <div class="absolute inset-0 bg-black opacity-40"></div>
+    <div class="relative w-full max-w-2xl mx-4 bg-white rounded-lg p-4" style="max-height:90vh; overflow:auto;">
+      <div class="flex items-center justify-between mb-3">
+        <div class="text-lg font-semibold">Settings</div>
+        <button id="settings-close" class="p-2 rounded hover:bg-gray-100">Close</button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium">OpenRouter API Key</label>
+          <input id="api-key" type="password" class="w-full px-3 py-2 rounded border" placeholder="sk-..." />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium">Model</label>
+          <input id="model-name" type="text" class="w-full px-3 py-2 rounded border" placeholder="deepseek/deepseek-r1:free" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium">Default System Prompt (global)</label>
+          <textarea id="global-system-prompt" rows="3" class="w-full px-3 py-2 rounded border" placeholder="You are a helpful assistant..."></textarea>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <div class="text-sm">Dark Mode</div>
+          <label class="flex items-center space-x-2">
+            <input id="settings-dark-toggle" type="checkbox" />
+            <span class="text-sm">Enable</span>
+          </label>
+        </div>
+
+        <div class="flex justify-end space-x-2">
+          <button id="save-settings" class="px-4 py-2 rounded bg-indigo-600 text-white">Save</button>
+          <button id="cancel-settings" class="px-4 py-2 rounded border">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- System Prompt Editor Modal -->
+  <div id="system-modal" class="fixed inset-0 hidden items-center justify-center z-50">
+    <div class="absolute inset-0 bg-black opacity-40"></div>
+    <div class="relative w-full max-w-xl mx-4 bg-white rounded-lg p-4" style="max-height:90vh; overflow:auto;">
+      <div class="flex items-center justify-between mb-3">
+        <div class="text-lg font-semibold">System Prompt</div>
+        <button id="system-close" class="p-2 rounded hover:bg-gray-100">Close</button>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium">System prompt for current chat (overrides global)</label>
+        <textarea id="chat-system-prompt" rows="6" class="w-full px-3 py-2 rounded border" placeholder="You are a helpful assistant..."></textarea>
+      </div>
+
+      <div class="flex justify-end mt-3">
+        <button id="save-system" class="px-4 py-2 rounded bg-indigo-600 text-white">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Marked.js (Markdown renderer) and our main script must be at the very end of body -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <script>
+  /* NoviAI - Single-file Vanilla JS app
+     - All scripts placed at the very end of body to avoid blank page issues.
+     - Defensive checks and localStorage persistence.
+  */
+
+  (function () {
+    // Defensive helpers
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+    const safeParse = (s, fallback) => { try { return JSON.parse(s); } catch(e){ return fallback; } };
+
+    // DOM elements
+    const loadingEl = document.getElementById('loading');
+    const appEl = document.getElementById('app');
+    const sidebarEl = document.getElementById('sidebar');
+    const mobileSidebarEl = document.getElementById('mobile-sidebar');
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+    const mobileCloseBtn = document.getElementById('mobile-close');
+    const newChatBtn = document.getElementById('new-chat-btn');
+    const createChatBtn = document.getElementById('create-chat');
+    const mobileNewChatBtn = document.getElementById('mobile-new-chat');
+    const chatsList = document.getElementById('chats-list');
+    const mobileChatsList = document.getElementById('mobile-chats-list');
+    const messagesEl = document.getElementById('messages');
+    const emptyState = document.getElementById('empty-state');
+    const inputForm = document.getElementById('input-form');
+    const promptInput = document.getElementById('prompt');
+    const sendBtn = document.getElementById('send-btn');
+    const settingsBtn = document.getElementById('settings-btn');
+    const settingsModal = document.getElementById('settings-modal');
+    const settingsClose = document.getElementById('settings-close');
+    const settingsSave = document.getElementById('save-settings');
+    const settingsCancel = document.getElementById('cancel-settings');
+    const apiKeyInput = document.getElementById('api-key');
+    const modelInput = document.getElementById('model-name');
+    const globalSystemPromptInput = document.getElementById('global-system-prompt');
+    const settingsDarkToggle = document.getElementById('settings-dark-toggle');
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeIcon = document.getElementById('theme-icon');
+    const sidebarModel = document.getElementById('sidebar-model');
+    const streamToggle = document.getElementById('stream-toggle');
+    const tokenCountEl = document.getElementById('token-count');
+    const clearAllBtn = document.getElementById('clear-all');
+    const searchChats = document.getElementById('search-chats');
+
+    const systemModal = document.getElementById('system-modal');
+    const chatSystemPromptInput = document.getElementById('chat-system-prompt');
+    const systemClose = document.getElementById('system-close');
+    const saveSystemBtn = document.getElementById('save-system');
+
+    // Storage keys
+    const LS = {
+      APIKEY: 'noviaiapi_key',
+      MODEL: 'noviai_model',
+      THEME: 'noviai_theme',
+      CHATS: 'noviai_chats',
+      GLOBALSYSTEM: 'noviaiglobal_system',
+      ACTIVECHAT: 'noviaiactive_chat'
+    };
+
+    // Default values
+    const DEFAULT_MODEL = 'deepseek/deepseek-r1:free';
+    const DEFAULT_SYSTEM = 'You are NoviAI, a helpful assistant. Provide concise, accurate answers.';
+
+    // App state
+    let state = {
+      apiKey: '',
+      model: DEFAULT_MODEL,
+      theme: 'light',
+      chats: [], // {id, title, messages: [{role, content, id}], systemPrompt}
+      activeChatId: null,
+      streaming: true,
+      globalSystem: DEFAULT_SYSTEM,
+      abortController: null
+    };
+
+    // Utilities
+    const uid = (n=8) => Math.random().toString(36).slice(2, 2+n);
+    const now = () => new Date().toISOString();
+
+    // Persistence
+    function loadState() {
+      try {
+        const apiKey = localStorage.getItem(LS.API_KEY);
+        const model = localStorage.getItem(LS.MODEL);
+        const theme = localStorage.getItem(LS.THEME);
+        const chats = safeParse(localStorage.getItem(LS.CHATS), []);
+        const globalSystem = localStorage.getItem(LS.GLOBAL_SYSTEM);
+        const activeChat = localStorage.getItem(LS.ACTIVE_CHAT);
+
+        if (apiKey) state.apiKey = apiKey;
+        if (model) state.model = model;
+        if (theme) state.theme = theme;
+        if (Array.isArray(chats)) state.chats = chats;
+        if (globalSystem) state.globalSystem = globalSystem;
+        if (activeChat) state.activeChatId = activeChat;
+      } catch (e) {
+        console.error('Failed to load state', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(LS.API_KEY, state.apiKey || '');
+        localStorage.setItem(LS.MODEL, state.model || DEFAULT_MODEL);
+        localStorage.setItem(LS.THEME, state.theme || 'light');
+        localStorage.setItem(LS.CHATS, JSON.stringify(state.chats || []));
+        localStorage.setItem(LS.GLOBALSYSTEM, state.globalSystem || DEFAULTSYSTEM);
+        if (state.activeChatId) localStorage.setItem(LS.ACTIVE_CHAT, state.activeChatId);
+      } catch (e) {
+        console.error('Failed to save state', e);
+      }
+    }
+
+    // Initialize UI values from state
+    function applySettingsToUI() {
+      apiKeyInput.value = state.apiKey || '';
+      modelInput.value = state.model || DEFAULT_MODEL;
+      globalSystemPromptInput.value = state.globalSystem || DEFAULT_SYSTEM;
+      settingsDarkToggle.checked = state.theme === 'dark';
+      sidebarModel.textContent = state.model || DEFAULT_MODEL;
+      streamToggle.checked = state.streaming !== false;
+      tokenCountEl.textContent = '0 tokens';
+      // theme
+      document.getElementById('app').setAttribute('data-theme', state.theme === 'dark' ? 'dark' : 'light');
+    }
+
+    // Chat management
+    function createChat(title) {
+      const chat = {
+        id: uid(10),
+        title: title || 'New chat',
+        messages: [],
+        systemPrompt: null,
+        createdAt: now()
+      };
+      state.chats.unshift(chat);
+      state.activeChatId = chat.id;
+      saveState();
+      renderChats();
+      renderActiveChat();
+      return chat;
+    }
+
+    function deleteChat(id) {
+      const idx = state.chats.findIndex(c => c.id === id);
+      if (idx >= 0) {
+        state.chats.splice(idx, 1);
+        if (state.activeChatId === id) {
+          state.activeChatId = state.chats.length ? state.chats[0].id : null;
+        }
+        saveState();
+        renderChats();
+        renderActiveChat();
+      }
+    }
+
+    function renameChat(id, newTitle) {
+      const chat = state.chats.find(c => c.id === id);
+      if (chat) {
+        chat.title = newTitle || chat.title;
+        saveState();
+        renderChats();
+      }
+    }
+
+    function getActiveChat() {
+      return state.chats.find(c => c.id === state.activeChatId) || null;
+    }
+
+    function addMessageToChat(chatId, role, content) {
+      const chat = state.chats.find(c => c.id === chatId);
+      if (!chat) return null;
+      const msg = { id: uid(12), role, content, createdAt: now() };
+      chat.messages.push(msg);
+      saveState();
+      return msg;
+    }
+
+    // Rendering
+    function renderChats(filter = '') {
+      const list = state.chats.filter(c => c.title.toLowerCase().includes(filter.toLowerCase()));
+      chatsList.innerHTML = '';
+      mobileChatsList.innerHTML = '';
+      if (list.length === 0) {
+        const el = document.createElement('div');
+        el.className = 'text-sm text-gray-500';
+        el.textContent = 'No chats yet';
+        chatsList.appendChild(el);
+        mobileChatsList.appendChild(el.cloneNode(true));
+        return;
+      }
+      list.forEach(chat => {
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between p-2 rounded hover:bg-gray-50';
+        if (chat.id === state.activeChatId) item.classList.add('bg-gray-100');
+        item.innerHTML = `
+          <div class="flex-1 min-w-0">
+            <div class="font-medium truncate">${escapeHtml(chat.title)}</div>
+            <div class="text-xs text-gray-500 truncate">${chat.messages.length ? chat.messages[chat.messages.length-1].content.slice(0,60) : ''}</div>
+          </div>
+          <div class="ml-2 flex items-center space-x-1">
+            <button data-id="${chat.id}" class="rename-btn text-xs text-indigo-600">Rename</button>
+            <button data-id="${chat.id}" class="delete-btn text-xs text-red-500">Delete</button>
+          </div>
+        `;
+        item.addEventListener('click', (e) => {
+          // avoid clicks on buttons
+          if (e.target.closest('.rename-btn') || e.target.closest('.delete-btn')) return;
+          state.activeChatId = chat.id;
+          saveState();
+          renderChats(searchChats.value || '');
+          renderActiveChat();
+          // close mobile sidebar if open
+          mobileSidebarEl.classList.remove('open');
+        });
+
+        // rename
+        item.querySelector('.rename-btn').addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const newTitle = prompt('Rename chat', chat.title);
+          if (newTitle !== null) renameChat(chat.id, newTitle.trim() || chat.title);
+        });
+
+        // delete
+        item.querySelector('.delete-btn').addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (confirm('Delete this chat?')) deleteChat(chat.id);
+        });
+
+        chatsList.appendChild(item);
+
+        // mobile copy
+        const mItem = item.cloneNode(true);
+        // rewire mobile buttons
+        const mRename = mItem.querySelector('.rename-btn');
+        const mDelete = mItem.querySelector('.delete-btn');
+        mRename.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const newTitle = prompt('Rename chat', chat.title);
+          if (newTitle !== null) renameChat(chat.id, newTitle.trim() || chat.title);
+        });
+        mDelete.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (confirm('Delete this chat?')) {
+            deleteChat(chat.id);
+            mobileSidebarEl.classList.remove('open');
+          }
+        });
+        mItem.addEventListener('click', () => {
+          state.activeChatId = chat.id;
+          saveState();
+          renderChats(searchChats.value || '');
+          renderActiveChat();
+          mobileSidebarEl.classList.remove('open');
+        });
+        mobileChatsList.appendChild(mItem);
+      });
+    }
+
+    function escapeHtml(s) {
+      if (!s && s !== 0) return '';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderActiveChat() {
+      const chat = getActiveChat();
+      messagesEl.innerHTML = '';
+      if (!chat) {
+        emptyState.style.display = 'block';
+        return;
+      }
+      emptyState.style.display = 'none';
+      // show system prompt banner if exists
+      const systemPrompt = chat.systemPrompt || state.globalSystem;
+      if (systemPrompt) {
+        const sys = document.createElement('div');
+        sys.className = 'p-3 rounded border text-sm text-gray-600';
+        sys.style.borderColor = 'var(--border)';
+        sys.innerHTML = <strong>System:</strong> ${escapeHtml(systemPrompt)};
+        messagesEl.appendChild(sys);
+      }
+
+      chat.messages.forEach(msg => {
+        const el = renderMessage(msg);
+        messagesEl.appendChild(el);
+      });
+
+      // scroll to bottom
+      setTimeout(() => {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }, 50);
+    }
+
+    function renderMessage(msg) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'flex';
+      wrapper.style.alignItems = 'flex-start';
+      const isUser = msg.role === 'user';
+      if (isUser) wrapper.style.justifyContent = 'flex-end';
+      const bubble = document.createElement('div');
+      bubble.className = max-w-full md:max-w-2xl p-3 rounded-lg shadow-sm ${isUser ? 'bubble-user' : 'bubble-ai'};
+      bubble.style.borderColor = 'var(--border)';
+      bubble.style.whiteSpace = 'pre-wrap';
+      bubble.style.wordBreak = 'break-word';
+      bubble.style.boxShadow = 'none';
+      // render markdown
+      try {
+        const html = marked.parse(msg.content || '');
+        bubble.innerHTML = html;
+      } catch (e) {
+        bubble.textContent = msg.content || '';
+      }
+
+      // small meta row
+      const meta = document.createElement('div');
+      meta.className = 'text-xs text-gray-400 mt-2';
+      meta.textContent = new Date(msg.createdAt || now()).toLocaleString();
+      bubble.appendChild(meta);
+
+      wrapper.appendChild(bubble);
+      return wrapper;
+    }
+
+    // Streaming & OpenRouter integration
+    async function sendMessageToOpenRouter(chatId, userMessage) {
+      // Defensive checks
+      if (!state.apiKey) {
+        alert('Please set your OpenRouter API key in Settings.');
+        openSettings();
+        return;
+      }
+      if (!state.model) state.model = DEFAULT_MODEL;
+
+      const chat = state.chats.find(c => c.id === chatId);
+      if (!chat) return;
+
+      // Build messages array: system prompt (chat-specific or global), then previous messages (role system/user/assistant)
+      const systemPrompt = chat.systemPrompt || state.globalSystem || DEFAULT_SYSTEM;
+      const messages = [{ role: 'system', content: systemPrompt }];
+
+      // include last N messages to keep payload reasonable
+      const recent = chat.messages.slice(-12);
+      recent.forEach(m => messages.push({ role: m.role, content: m.content }));
+
+      // add the new user message
+      messages.push({ role: 'user', content: userMessage });
+
+      // Add user message to chat (persist)
+      addMessageToChat(chatId, 'user', userMessage);
+      renderActiveChat();
+
+      // Prepare assistant placeholder
+      const assistantMsg = addMessageToChat(chatId, 'assistant', '');
+      renderActiveChat();
+      scrollToBottom();
+
+      // Abort previous streaming if any
+      if (state.abortController) {
+        try { state.abortController.abort(); } catch(e) {}
+      }
+      state.abortController = new AbortController();
+      const signal = state.abortController.signal;
+
+      // Build request payload
+      const payload = {
+        model: state.model || DEFAULT_MODEL,
+        messages: messages,
+        stream: !!streamToggle.checked
+      };
+
+      // Update UI
+      sendBtn.disabled = true;
+      promptInput.disabled = true;
+
+      // Streaming logic: OpenRouter returns chunked JSON lines; we'll read and parse progressively.
+      const url = 'https://openrouter.ai/api/v1/chat/completions';
+      let reader;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + state.apiKey
+          },
+          body: JSON.stringify(payload),
+          signal
+        });
+
+        if (!res.ok) {
+          const text = await res.text().catch(()=>'');
+          throw new Error('API error: ' + res.status + ' ' + (text || res.statusText));
+        }
+
+        if (!res.body) {
+          // Non-streaming fallback
+          const json = await res.json();
+          const content = extractContentFromResponse(json);
+          finalizeAssistantMessage(chatId, assistantMsg.id, content);
+          return;
+        }
+
+        reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let done = false;
+        let buffer = '';
+        let assistantContent = '';
+
+        // streaming: read chunks
+        while (!done) {
+          const { value, done: doneReading } = await reader.read();
+          if (doneReading) {
+            done = true;
+            break;
+          }
+          const chunk = decoder.decode(value, { stream: true });
+          buffer += chunk;
+
+          // OpenRouter may send data in lines separated by \n\n or newline-delimited JSON
+          // We'll split by newline and process lines that look like JSON
+          const parts = buffer.split(/\r?\n/);
+          // keep last partial line in buffer
+          buffer = parts.pop();
+
+          for (const part of parts) {
+            const line = part.trim();
+            if (!line) continue;
+            // Some streams prefix with "data: " or send JSON directly
+            const cleaned = line.replace(/^data:\s*/, '');
+            if (cleaned === '[DONE]') {
+              done = true;
+              break;
+            }
+            try {
+              const parsed = JSON.parse(cleaned);
+              // Extract token text from parsed chunk
+              const token = extractDeltaFromChunk(parsed);
+              if (token) {
+                assistantContent += token;
+                // update assistant message in state and UI
+                updateAssistantMessage(chatId, assistantMsg.id, assistantContent);
+                // typing animation is effectively streaming; we append as tokens arrive
+                scrollToBottom();
+              }
+            } catch (e) {
+              // Not JSON — ignore
+            }
+          }
+        }
+
+        // finalize
+        finalizeAssistantMessage(chatId, assistantMsg.id, assistantContent);
+      } catch (err) {
+        console.error('Streaming error', err);
+        // mark assistant message with error
+        updateAssistantMessage(chatId, assistantMsg.id, 'Error: ' + (err.message || 'Request failed'));
+      } finally {
+        sendBtn.disabled = false;
+        promptInput.disabled = false;
+        state.abortController = null;
+        scrollToBottom();
+      }
+    }
+
+    function extractContentFromResponse(json) {
+      // Defensive: try to find content in common fields
+      try {
+        if (!json) return '';
+        if (json.choices && json.choices.length) {
+          const c = json.choices[0];
+          if (c.message && c.message.content) return c.message.content;
+          if (c.delta && c.delta.content) return c.delta.content;
+          if (typeof c.text === 'string') return c.text;
+        }
+        if (json.output && typeof json.output === 'string') return json.output;
+      } catch (e) {}
+      return '';
+    }
+
+    function extractDeltaFromChunk(chunk) {
+      // OpenRouter streaming chunk shapes vary; attempt to extract incremental text
+      try {
+        if (!chunk) return '';
+        // common: { id, object, created, model, choices: [{ delta: { content: "..." } }] }
+        if (chunk.choices && chunk.choices.length) {
+          for (const c of chunk.choices) {
+            if (c.delta && (c.delta.content || c.delta)) {
+              if (typeof c.delta.content === 'string') return c.delta.content;
+              if (typeof c.delta === 'string') return c.delta;
+              // sometimes delta has role or other keys
+              if (c.delta && c.delta.text) return c.delta.text;
+            }
+            if (c.text) return c.text;
+          }
+        }
+        // fallback: chunk.output_text
+        if (chunk.outputtext) return chunk.outputtext;
+      } catch (e) {}
+      return '';
+    }
+
+    function updateAssistantMessage(chatId, msgId, content) {
+      const chat = state.chats.find(c => c.id === chatId);
+      if (!chat) return;
+      const msg = chat.messages.find(m => m.id === msgId);
+      if (!msg) return;
+      msg.content = content;
+      saveState();
+      // update UI: find message element by id? We didn't set ids; re-render chat for simplicity
+      renderActiveChat();
+    }
+
+    function finalizeAssistantMessage(chatId, msgId, content) {
+      updateAssistantMessage(chatId, msgId, content);
+      saveState();
+    }
+
+    function scrollToBottom() {
+      setTimeout(() => {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }, 50);
+    }
+
+    // Event handlers
+    function openSettings() {
+      settingsModal.style.display = 'flex';
+      settingsModal.classList.remove('hidden');
+    }
+    function closeSettings() {
+      settingsModal.style.display = 'none';
+      settingsModal.classList.add('hidden');
+    }
+
+    function openSystemModal() {
+      const chat = getActiveChat();
+      if (!chat) {
+        alert('Select or create a chat first.');
+        return;
+      }
+      chatSystemPromptInput.value = chat.systemPrompt || '';
+      systemModal.style.display = 'flex';
+      systemModal.classList.remove('hidden');
+    }
+    function closeSystemModal() {
+      systemModal.style.display = 'none';
+      systemModal.classList.add('hidden');
+    }
+
+    // UI wiring
+    function wireEvents() {
+      // Mobile sidebar toggle
+      mobileMenuBtn.addEventListener('click', () => {
+        mobileSidebarEl.classList.toggle('open');
+      });
+      mobileCloseBtn.addEventListener('click', () => {
+        mobileSidebarEl.classList.remove('open');
+      });
+
+      // New chat
+      newChatBtn.addEventListener('click', () => {
+        createChat('New chat');
+        renderChats();
+        renderActiveChat();
+      });
+      createChatBtn.addEventListener('click', () => {
+        createChat('New chat');
+        renderChats();
+        renderActiveChat();
+      });
+      mobileNewChatBtn.addEventListener('click', () => {
+        createChat('New chat');
+        renderChats();
+        renderActiveChat();
+        mobileSidebarEl.classList.remove('open');
+      });
+
+      // Settings
+      settingsBtn.addEventListener('click', openSettings);
+      settingsClose.addEventListener('click', closeSettings);
+      settingsCancel.addEventListener('click', closeSettings);
+      settingsSave.addEventListener('click', () => {
+        state.apiKey = apiKeyInput.value.trim();
+        state.model = modelInput.value.trim() || DEFAULT_MODEL;
+        state.globalSystem = globalSystemPromptInput.value.trim() || DEFAULT_SYSTEM;
+        state.theme = settingsDarkToggle.checked ? 'dark' : 'light';
+        applySettingsToUI();
+        saveState();
+        closeSettings();
+      });
+
+      // Theme toggle
+      themeToggle.addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        applySettingsToUI();
+        saveState();
+      });
+
+      // Input form
+      inputForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = promptInput.value.trim();
+        if (!text) return;
+        const chat = getActiveChat() || createChat('New chat');
+        // send message
+        sendMessageToOpenRouter(chat.id, text);
+        promptInput.value = '';
+      });
+
+      // Stream toggle
+      streamToggle.addEventListener('change', () => {
+        state.streaming = streamToggle.checked;
+      });
+
+      // Clear all chats
+      clearAllBtn.addEventListener('click', () => {
+        if (!confirm('Clear all chats? This cannot be undone.')) return;
+        state.chats = [];
+        state.activeChatId = null;
+        saveState();
+        renderChats();
+        renderActiveChat();
+      });
+
+      // Search chats
+      searchChats.addEventListener('input', (e) => {
+        renderChats(e.target.value || '');
+      });
+
+      // System prompt editor open via double-click on header (convenience)
+      document.querySelector('header').addEventListener('dblclick', openSystemModal);
+
+      // System modal actions
+      systemClose.addEventListener('click', closeSystemModal);
+      saveSystemBtn.addEventListener('click', () => {
+        const chat = getActiveChat();
+        if (!chat) {
+          alert('No active chat.');
+          closeSystemModal();
+          return;
+        }
+        chat.systemPrompt = chatSystemPromptInput.value.trim() || null;
+        saveState();
+        closeSystemModal();
+        renderActiveChat();
+      });
+
+      // Keyboard: ensure textarea grows and input bar stays visible
+      promptInput.addEventListener('input', () => {
+        promptInput.style.height = 'auto';
+        promptInput.style.height = Math.min(160, promptInput.scrollHeight) + 'px';
+      });
+
+      // Accessibility: Escape closes modals and mobile sidebar
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeSettings();
+          closeSystemModal();
+          mobileSidebarEl.classList.remove('open');
+        }
+      });
+
+      // Click on system prompt banner to edit
+      messagesEl.addEventListener('click', (e) => {
+        const chat = getActiveChat();
+        if (!chat) return;
+        // if clicked on system banner (first child)
+        if (messagesEl.firstChild && messagesEl.firstChild.contains(e.target)) {
+          openSystemModal();
+        }
+      });
+    }
+
+    // Initialization
+    function init() {
+      loadState();
+      applySettingsToUI();
+
+      // If no chats, create a starter chat
+      if (!state.chats || state.chats.length === 0) {
+        createChat('Welcome');
+        const c = getActiveChat();
+        addMessageToChat(c.id, 'assistant', 'Hello! I am NoviAI. Ask me anything.');
+      } else {
+        // ensure active chat exists
+        if (!state.activeChatId || !state.chats.find(c => c.id === state.activeChatId)) {
+          state.activeChatId = state.chats[0].id;
+        }
+      }
+
+      renderChats();
+      renderActiveChat();
+      wireEvents();
+
+      // Hide loader only after JS initializes
+      if (loadingEl) loadingEl.style.display = 'none';
+    }
+
+    // Helper: extract assistant content from non-streaming response (already implemented above)
+    // Token counting (very naive)
+    function updateTokenCount() {
+      const chat = getActiveChat();
+      if (!chat) { tokenCountEl.textContent = '0 tokens'; return; }
+      const text = chat.messages.map(m => m.content || '').join(' ');
+      const tokens = Math.max(0, Math.round(text.length / 4));
+      tokenCountEl.textContent = tokens + ' tokens';
+    }
+
+    // Periodic UI updates
+    setInterval(() => {
+      updateTokenCount();
+    }, 2000);
+
+    // Defensive: prevent uncaught errors from breaking app
+    window.addEventListener('error', (e) => {
+      console.error('Runtime error caught:', e.error || e.message);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      console.error('Unhandled promise rejection:', e.reason);
+    });
+
+    // Start
+    try {
+      init();
+    } catch (e) {
+      console.error('Initialization error', e);
+      if (loadingEl) loadingEl.textContent = 'Failed to load NoviAI';
+    }
+  })();
+  </script>
+</body>
+</html>
+`
